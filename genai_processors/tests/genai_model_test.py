@@ -234,6 +234,60 @@ class GenaiModelTest(parameterized.TestCase):
     self.assertEqual(call_count, 2)
     mock_sleep.assert_called_once()
 
+  @mock.patch('asyncio.sleep')
+  @mock.patch('google.genai.client.AsyncModels.generate_content_stream')
+  def test_retry_on_529(self, mock_generate_stream, mock_sleep):
+    call_count = 0
+
+    async def fail_529_then_succeed(*_unused_args, **_unused_kwargs):
+      nonlocal call_count
+      call_count += 1
+      if call_count == 1:
+        raise genai_errors.APIError(
+            529, {'error': {'message': 'Service overloaded'}}
+        )
+      return async_genai_response_stream(['Recovered'])
+
+    mock_generate_stream.side_effect = fail_529_then_succeed
+
+    model = genai_model.GenaiModel(
+        api_key='unused',
+        model_name='gemini-1.5-pro',
+        http_options=genai_types.HttpOptions(
+            retry_options=genai_types.HttpRetryOptions(attempts=3)
+        ),
+    )
+
+    output = processor.apply_sync(model, 'Test prompt')
+
+    self.assertEqual(content_api.as_text(output), 'Recovered')
+    self.assertEqual(call_count, 2)
+    mock_sleep.assert_called_once()
+
+  @mock.patch('asyncio.sleep')
+  @mock.patch('google.genai.client.AsyncModels.generate_content_stream')
+  def test_non_retriable_error_not_retried(
+      self, mock_generate_stream, mock_sleep
+  ):
+    mock_generate_stream.side_effect = genai_errors.APIError(
+        400, {'error': {'message': 'Invalid argument'}}
+    )
+
+    model = genai_model.GenaiModel(
+        api_key='unused',
+        model_name='gemini-1.5-pro',
+        http_options=genai_types.HttpOptions(
+            retry_options=genai_types.HttpRetryOptions(attempts=3)
+        ),
+    )
+
+    with self.assertRaises(genai_errors.APIError) as ctx:
+      processor.apply_sync(model, 'Test prompt')
+
+    self.assertEqual(ctx.exception.code, 400)
+    mock_generate_stream.assert_called_once()
+    mock_sleep.assert_not_called()
+
 
 class ImagePreprocessTest(unittest.IsolatedAsyncioTestCase):
 

@@ -222,7 +222,7 @@ class GenaiModel(processor.Processor):
     if not contents:
       return
 
-    retriable_codes = (408, 429, 500, 502, 503, 504)
+    retriable_codes = (408, 429, 500, 502, 503, 504, 529)
 
     # GeminiAPI does not honor retries for streaming requests, so we implement
     # it manually here.
