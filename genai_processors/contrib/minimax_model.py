@@ -24,7 +24,8 @@ from genai_processors import processor
 import httpx
 
 
-RECOMMENDED_MODELS = ('MiniMax-M3.1-Flash', 'MiniMax-M3')
+_ADAPTIVE_ONLY_MODELS = ('MiniMax-M3.1-Flash', 'MiniMax-M4')
+RECOMMENDED_MODELS = (*_ADAPTIVE_ONLY_MODELS, 'MiniMax-M3')
 DEFAULT_MODEL = RECOMMENDED_MODELS[0]
 _BASE_URLS = {
     'global': 'https://api.minimax.io/v1',
@@ -61,7 +62,7 @@ class MiniMaxModel(processor.Processor):
       region: Direct API region; ignored when base_url is supplied.
       base_url: Optional compatible API root, including its version path.
       thinking: Optional thinking mode. Flash requires adaptive thinking.
-      reasoning_effort: Flash thinking depth; omitted uses the API default.
+      reasoning_effort: M4 or Flash thinking depth; omitted uses the API default.
       max_completion_tokens: Optional generation limit, including reasoning.
       client: Optional caller-owned HTTP client for custom transports.
     """
@@ -71,8 +72,8 @@ class MiniMaxModel(processor.Processor):
       raise ValueError(f'Unknown region: {region}')
     if thinking not in (None, 'adaptive', 'disabled'):
       raise ValueError('thinking must be adaptive or disabled')
-    if model_name == DEFAULT_MODEL and thinking == 'disabled':
-      raise ValueError('MiniMax-M3.1-Flash requires adaptive thinking')
+    if model_name in _ADAPTIVE_ONLY_MODELS and thinking == 'disabled':
+      raise ValueError(f'{model_name} requires adaptive thinking')
     if reasoning_effort not in (None, 'low', 'medium', 'high', 'xhigh', 'max'):
       raise ValueError('Unsupported reasoning_effort')
     if max_completion_tokens is not None and max_completion_tokens <= 0:

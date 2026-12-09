@@ -88,7 +88,7 @@ class MiniMaxModelTest(
     self.assertEqual(output[0].text, 'Hello')
     self.assertEqual(output[0].metadata['usage'], {'total_tokens': 12})
     self.assertEqual(
-        minimax_model.RECOMMENDED_MODELS, ('MiniMax-M3.1-Flash', 'MiniMax-M3')
+        minimax_model.RECOMMENDED_MODELS, ('MiniMax-M3.1-Flash', 'MiniMax-M4', 'MiniMax-M3')
     )
 
   @parameterized.parameters(
@@ -131,11 +131,15 @@ class MiniMaxModelTest(
         await model('Hi').gather()
       self.assertFalse(client.is_closed)
 
-  @parameterized.parameters('low', 'medium', 'high', 'xhigh', 'max')
-  async def test_flash_effort(self, effort):
+  @parameterized.product(
+      model_name=('MiniMax-M3.1-Flash', 'MiniMax-M4'),
+      effort=('low', 'medium', 'high', 'xhigh', 'max'),
+  )
+  async def test_adaptive_effort(self, model_name, effort):
     def handler(request):
       body = json.loads(request.content)
       self.assertEqual(body['thinking'], {'type': 'adaptive'})
+      self.assertEqual(body['model'], model_name)
       self.assertEqual(body['reasoning_effort'], effort)
       self.assertEqual(body['max_completion_tokens'], 4096)
       self.assertNotIn('service_tier', body)
@@ -148,6 +152,7 @@ class MiniMaxModelTest(
       model = minimax_model.MiniMaxModel(
           api_key='test-key',
           client=client,
+          model_name=model_name,
           thinking='adaptive',
           reasoning_effort=effort,
           max_completion_tokens=4096,
@@ -229,6 +234,7 @@ class MiniMaxModelTest(
 
   @parameterized.parameters(
       {'thinking': 'disabled'},
+      {'model_name': 'MiniMax-M4', 'thinking': 'disabled'},
       {'reasoning_effort': 'none'},
       {'thinking': 'enabled'},
       {'region': 'unknown'},

@@ -2,7 +2,7 @@
 
 `MiniMaxModel` is a turn-based text processor using the direct Chat Completions
 API. It defaults to `MiniMax-M3.1-Flash`; `RECOMMENDED_MODELS` lists Flash first
-and `MiniMax-M3` second. Explicit model IDs, including saved custom and legacy
+followed by `MiniMax-M4` and `MiniMax-M3`. Explicit model IDs, including saved custom and legacy
 IDs, are sent unchanged. Availability is determined by the selected service.
 
 ```python
@@ -33,8 +33,8 @@ service. Custom endpoints require their own model and capability verification.
 A supplied `httpx.AsyncClient` remains owned by its caller; the processor closes
 only a client it creates itself.
 
-Omitted thinking settings use the API defaults. Flash requires adaptive thinking
-and accepts `reasoning_effort='low'`, `'medium'`, `'high'`, `'xhigh'`, or `'max'`
+Omitted thinking settings use the API defaults. M4 and Flash require adaptive thinking
+and accept `reasoning_effort='low'`, `'medium'`, `'high'`, `'xhigh'`, or `'max'`
 (the API default); `'none'` and disabled thinking are rejected. M3 also permits
 `thinking='disabled'`; reasoning effort does not tune M3's depth. Use
 `max_completion_tokens` to set an optional output limit including reasoning.
