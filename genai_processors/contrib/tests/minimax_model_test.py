@@ -36,12 +36,14 @@ class MiniMaxModelTest(
         json={
             'choices': [
                 {
-                    'message': message
-                    or {
-                        'role': 'assistant',
-                        'content': 'Hello',
-                        'reasoning_content': 'Thinking',
-                    },
+                    'message': (
+                        message
+                        or {
+                            'role': 'assistant',
+                            'content': 'Hello',
+                            'reasoning_content': 'Thinking',
+                        }
+                    ),
                     'finish_reason': 'stop',
                 }
             ],
@@ -88,7 +90,8 @@ class MiniMaxModelTest(
     self.assertEqual(output[0].text, 'Hello')
     self.assertEqual(output[0].metadata['usage'], {'total_tokens': 12})
     self.assertEqual(
-        minimax_model.RECOMMENDED_MODELS, ('MiniMax-M3.1-Flash', 'MiniMax-M4', 'MiniMax-M3')
+        minimax_model.RECOMMENDED_MODELS,
+        ('MiniMax-M3.1-Flash', 'MiniMax-M4', 'MiniMax-M3'),
     )
 
   @parameterized.parameters(
@@ -209,6 +212,43 @@ class MiniMaxModelTest(
         ],
     )
     self.assertEqual(output[0].metadata, original_metadata)
+
+  async def test_invalid_assistant_metadata_falls_back_to_visible_text(self):
+    requests = []
+
+    def handler(request):
+      requests.append(json.loads(request.content))
+      return self.response()
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler)
+    ) as client:
+      model = minimax_model.MiniMaxModel(api_key='test-key', client=client)
+      previous = content_api.ProcessorPart(
+          'First answer', role='model', metadata={'minimax_message': 'bad'}
+      )
+      await model([previous, 'Next question']).gather()
+    self.assertEqual(
+        requests[0]['messages'][0],
+        {'role': 'assistant', 'content': 'First answer'},
+    )
+
+  @parameterized.parameters(
+      ([],),
+      ({'choices': []},),
+      ({'choices': [None]},),
+      ({'choices': [{'message': None}]},),
+      ({'choices': [{'message': {'content': {'invalid': True}}}]},),
+  )
+  async def test_malformed_success_response(self, payload):
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(
+            lambda _: httpx.Response(200, json=payload)
+        )
+    ) as client:
+      model = minimax_model.MiniMaxModel(api_key='test-key', client=client)
+      with self.assertRaisesRegex(ValueError, 'Invalid MiniMax response'):
+        await model('Hi').gather()
 
   async def test_empty_input_and_media_do_not_send_requests(self):
     def handler(request):

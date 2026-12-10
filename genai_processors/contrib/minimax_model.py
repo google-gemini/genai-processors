@@ -23,7 +23,6 @@ from genai_processors import content_api
 from genai_processors import processor
 import httpx
 
-
 _ADAPTIVE_ONLY_MODELS = ('MiniMax-M3.1-Flash', 'MiniMax-M4')
 RECOMMENDED_MODELS = (*_ADAPTIVE_ONLY_MODELS, 'MiniMax-M3')
 DEFAULT_MODEL = RECOMMENDED_MODELS[0]
@@ -110,8 +109,9 @@ class MiniMaxModel(processor.Processor):
         raise ValueError(f'Unsupported text role: {role}')
       # Preserve reasoning and any additional response fields across turns.
       previous = part.metadata.get('minimax_message')
-      if role == 'assistant' and previous is not None:
+      if role == 'assistant' and isinstance(previous, dict):
         message = copy.deepcopy(previous)
+        message['role'] = role
         message['content'] = part.text
       else:
         message = {'role': role, 'content': part.text}
@@ -131,14 +131,30 @@ class MiniMaxModel(processor.Processor):
     )
     response.raise_for_status()
     data = response.json()
+    if not isinstance(data, dict):
+      raise ValueError('Invalid MiniMax response: expected an object')
     if 'error' in data:
       raise ValueError(f'MiniMax API error: {data["error"]}')
-    choice = data['choices'][0]
+    choices = data.get('choices')
+    if not isinstance(choices, list) or not choices:
+      raise ValueError(
+          'Invalid MiniMax response: expected a non-empty choices list'
+      )
+    choice = choices[0]
+    if not isinstance(choice, dict) or not isinstance(
+        choice.get('message'), dict
+    ):
+      raise ValueError(
+          'Invalid MiniMax response: expected a choice with a message'
+      )
     message = choice['message']
     if message.get('tool_calls') or message.get('function_call'):
       raise ValueError('MiniMaxModel does not support tool responses')
+    text = message.get('content')
+    if text is not None and not isinstance(text, str):
+      raise ValueError('Invalid MiniMax response: expected text content')
     yield content_api.ProcessorPart(
-        message.get('content') or '',
+        text or '',
         role='model',
         metadata={
             'minimax_message': copy.deepcopy(message),
