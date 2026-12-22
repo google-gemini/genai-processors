@@ -220,9 +220,11 @@ class MatchProcessor(processor.Processor):
 
       # Find the start of the parts after the match.
       part_start = match.end() - offset
-      if part_start < len(c.text) and self._remove_from_input_stream:
-        # We have reached the end of the match, there can be another one later
-        # in the buffer. We keep the part after the match and stop.
+      # Even when the input has already been forwarded, the suffix can
+      # contain another match. Don't requeue a zero-width match in that mode.
+      if part_start < len(c.text) and (
+          self._remove_from_input_stream or match.end() > match.start()
+      ):
         left_over = [
             content_api.ProcessorPart(
                 c.text[part_start:],
@@ -278,9 +280,16 @@ class MatchProcessor(processor.Processor):
             break
         part_buffer = part_buffer[idx:]
       else:
-        to_yield, part_buffer = self._extract_part(text_buffer, part_buffer)
-        for part in to_yield:
-          yield part
+        while part_buffer:
+          to_yield, part_buffer = self._extract_part(text_buffer, part_buffer)
+          for part in to_yield:
+            yield part
+          if self._remove_from_input_stream or not to_yield:
+            break
+          # Emit all matches before forwarding the next part or flushing.
+          text_buffer = content_api.as_text(
+              part_buffer, substream_name=self._substream_input
+          )
 
     # Process the last part which can contain the pattern many times.
     loop_count = 0

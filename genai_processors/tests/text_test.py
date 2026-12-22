@@ -437,6 +437,27 @@ class MatchProcessorTest(parameterized.TestCase):
         actual.as_text(substream_name=''), 'before [event: query] after'
     )
 
+  @parameterized.parameters(
+      (['[event:a][event:b]'],),
+      (['[event:a][event:b]', 'flush'],),
+      (['[event:a][ev', 'ent:b]'],),
+  )
+  def test_keep_all_matches_without_removing_input(self, chunks):
+    extractor = text.MatchProcessor(
+        word_start='[event:',
+        flush_fn=lambda part: part.text == 'flush',
+        pattern=r'\[event:[^\]]+\]',
+        substream_output='event',
+        remove_from_input_stream=False,
+    )
+    output = processor.apply_sync(extractor, chunks)
+
+    self.assertEqual([p.text for p in output if not p.substream_name], chunks)
+    self.assertEqual(
+        [p.text for p in output if p.substream_name == 'event'],
+        ['[event:a]', '[event:b]'],
+    )
+
   def test_order_when_not_removing_parts_ok(self):
     extractor = text.MatchProcessor(
         word_start='[event:',
