@@ -458,6 +458,22 @@ class MatchProcessorTest(parameterized.TestCase):
         ['[event:a]', '[event:b]'],
     )
 
+  def test_zero_width_match_does_not_requeue_the_same_input(self):
+    extractor = text.MatchProcessor(
+        pattern=r'(?=abc)',
+        substream_output='boundary',
+        remove_from_input_stream=False,
+    )
+
+    async def check_output():
+      stream = aiter(extractor(['abc']))
+      self.assertEqual((await anext(stream)).text, 'abc')
+      self.assertEqual((await anext(stream)).substream_name, 'boundary')
+      with self.assertRaises(StopAsyncIteration):
+        await anext(stream)
+
+    asyncio.run(check_output())
+
   def test_order_when_not_removing_parts_ok(self):
     extractor = text.MatchProcessor(
         word_start='[event:',
