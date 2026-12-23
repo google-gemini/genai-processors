@@ -97,6 +97,17 @@ class McpToolsTest(parameterized.TestCase, unittest.IsolatedAsyncioTestCase):
       (
           mcp_types.EmbeddedResource(
               type='resource',
+              resource=mcp_types.TextResourceContents(
+                  uri='file:///note', text='No MIME type'
+              ),
+          ),
+          content_api.ProcessorPart(
+              value='No MIME type', mimetype='text/plain'
+          ),
+      ),
+      (
+          mcp_types.EmbeddedResource(
+              type='resource',
               resource=mcp_types.BlobResourceContents(
                   uri='file:///test.pdf',
                   blob=base64.b64encode(b'\x89PDF-1.4').decode('utf-8'),
