@@ -11,6 +11,30 @@ from genai_processors.core import rate_limit_audio
 import numpy as np
 
 
+class SplitAudioTest(parameterized.TestCase):
+
+  @parameterized.parameters(11025, 16000, 22050, 24000)
+  def test_chunks_can_be_decoded_individually(self, sample_rate):
+    samples = np.arange(sample_rate // 4, dtype=np.int16)
+    chunks = list(rate_limit_audio.split_audio(samples.tobytes(), sample_rate))
+    self.assertGreater(len(chunks), 1)
+    for chunk in chunks:
+      self.assertLessEqual(
+          len(chunk) / (2 * sample_rate), rate_limit_audio.MAX_AUDIO_PART_SEC
+      )
+    decoded = [np.frombuffer(chunk, dtype=np.int16) for chunk in chunks]
+    np.testing.assert_array_equal(np.concatenate(decoded), samples)
+
+  def test_duration_too_short_for_a_sample(self):
+    with self.assertRaises(ValueError):
+      list(rate_limit_audio.split_audio(b'\x00\x00', 16000, 0.5 / 16000))
+
+  def test_incomplete_sample_rejected_before_yielding(self):
+    chunks = iter(rate_limit_audio.split_audio(b'\x00' * 2205, 22050))
+    with self.assertRaisesRegex(ValueError, '16-bit PCM'):
+      next(chunks)
+
+
 class RateLimitStreamingAudioWithMocks(rate_limit_audio.RateLimitAudio):
 
   def __init__(self, *args, **kwargs):
