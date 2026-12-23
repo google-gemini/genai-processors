@@ -71,8 +71,8 @@ async def sql_cache(
 
   Args:
     db_url: SQLAlchemy database URL.
-    ttl_hours: Time-to-live for cache items in hours. If None, the cache items
-      never expire.
+    ttl_hours: Time-to-live in hours for new entries. If None, new entries
+      never expire. Existing entries keep their stored expiration times.
     hash_fn: Function to convert a content_api.ProcessorContentTypes query into
       a string key. If None, `cache.default_processor_content_hash` is used.
 
@@ -163,10 +163,9 @@ class SqlCache(cache_base.CacheBase):
       if item is None:
         return cache_base.CacheMiss
 
-      if self._ttl is not None:
-        # Ensure item.expires_at is offset-aware for comparison
-        # Assuming stored times are UTC, add UTC timezone info if none.
-        expires_at = item.expires_at
+      expires_at = item.expires_at
+      if expires_at is not None:
+        # SQLite can return the stored UTC timestamp without timezone info.
         if expires_at.tzinfo is None:
           expires_at = expires_at.replace(tzinfo=datetime.timezone.utc)
 

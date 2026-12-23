@@ -58,6 +58,27 @@ class SqlCacheTest(parameterized.TestCase, unittest.IsolatedAsyncioTestCase):
       result = await cache.lookup(TEST_QUERY)
       self.assertIs(result, cache_base.CacheMiss)
 
+  async def test_reopen_non_expiring_entry_with_default_ttl(self):
+    async with sql_cache.sql_cache(self.db_url, ttl_hours=None) as cache:
+      await cache.put(query=TEST_QUERY, value=TEST_VALUE)
+
+    async with sql_cache.sql_cache(self.db_url) as cache:
+      self.assertEqual(await cache.lookup(TEST_QUERY), TEST_VALUE)
+
+  async def test_reopen_expiring_entry_with_ttl_disabled(self):
+    async with sql_cache.sql_cache(self.db_url, ttl_hours=1) as cache:
+      await cache.put(query=TEST_QUERY, value=TEST_VALUE)
+
+    async with sql_cache.sql_cache(self.db_url, ttl_hours=None) as cache:
+      self.assertEqual(await cache.lookup(TEST_QUERY), TEST_VALUE)
+      later = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(
+          hours=2
+      )
+      with mock.patch('genai_processors.sql_cache.datetime') as mock_datetime:
+        mock_datetime.datetime.now.return_value = later
+        mock_datetime.timezone.utc = datetime.timezone.utc
+        self.assertIs(await cache.lookup(TEST_QUERY), cache_base.CacheMiss)
+
   async def test_cache_remove(self):
     """Tests removing an item from the cache."""
     async with sql_cache.sql_cache(self.db_url) as cache:
