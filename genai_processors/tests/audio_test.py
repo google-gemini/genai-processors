@@ -13,6 +13,7 @@
 # limitations under the License.
 # ==============================================================================
 
+import asyncio
 import io
 import unittest
 import wave
@@ -116,6 +117,44 @@ class AudioTest(parameterized.TestCase, unittest.IsolatedAsyncioTestCase):
     ]
     output = await p(input_parts).gather()
     self.assertEqual(output, input_parts)
+
+  async def test_reuse_after_an_input_error(self):
+    convert = audio.AudioToWav()
+    first = content_api.ProcessorPart(b'\x01\x02', mimetype='audio/l16')
+    bad = content_api.ProcessorPart(b'bad', mimetype='audio/mpeg')
+    with self.assertRaises(ValueError):
+      await convert([first, bad]).gather()
+    second = content_api.ProcessorPart(b'\x03\x04', mimetype='audio/l16')
+    output = await convert([second]).gather()
+    self.assertLen(output, 1)
+    with wave.open(io.BytesIO(output[0].bytes), 'rb') as wf:
+      self.assertEqual(wf.readframes(10), second.bytes)
+
+  async def test_interleaved_calls_keep_separate_wavs(self):
+    convert = audio.AudioToWav()
+    ready = asyncio.Event()
+    resume = asyncio.Event()
+    first = content_api.ProcessorPart(b'\x01\x02', mimetype='audio/l16')
+    second = content_api.ProcessorPart(b'\x03\x04', mimetype='audio/l16')
+
+    async def interrupted():
+      yield first
+      ready.set()
+      await resume.wait()
+      yield first
+
+    async def other():
+      await ready.wait()
+      try:
+        return await convert([second]).gather()
+      finally:
+        resume.set()
+
+    outputs = await asyncio.gather(convert(interrupted()).gather(), other())
+    for parts, expected in zip(outputs, [first.bytes * 2, second.bytes]):
+      self.assertLen(parts, 1)
+      with wave.open(io.BytesIO(parts[0].bytes), 'rb') as wf:
+        self.assertEqual(wf.readframes(10), expected)
 
   async def test_unsupported_audio_mimetype(self):
     p = audio.AudioToWav()
