@@ -16,7 +16,6 @@
 
 import asyncio
 import logging
-import math
 import time
 from typing import AsyncIterable, Iterable, Optional
 from absl import logging
@@ -45,17 +44,14 @@ def split_audio(
     sample_rate: int,
     max_duration_sec: float = MAX_AUDIO_PART_SEC,
 ) -> Iterable[bytes]:
-  """Splits audio data into chunks of max_duration_sec."""
-  audio_data_length = len(audio_data)
-  # 2 bytes per sample (16bits)
-  chunk_target_bytes = int(max_duration_sec * sample_rate * 2)
-  num_chunks = math.ceil(audio_data_length / chunk_target_bytes)
-  for i in range(num_chunks):
-    start = i * chunk_target_bytes
-    end = min((i + 1) * chunk_target_bytes, audio_data_length)
-    if start >= end:
-      continue
-    yield audio_data[start:end]
+  """Splits 16-bit PCM on sample boundaries within max_duration_sec."""
+  # Round down before converting to bytes: 50 ms at 22050 Hz is 1102.5 samples.
+  samples_per_chunk = int(max_duration_sec * sample_rate)
+  if samples_per_chunk < 1:
+    raise ValueError('max_duration_sec must allow at least one sample.')
+  chunk_bytes = 2 * samples_per_chunk
+  for start in range(0, len(audio_data), chunk_bytes):
+    yield audio_data[start : start + chunk_bytes]
 
 
 class RateLimitAudio(processor.Processor):
