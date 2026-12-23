@@ -70,7 +70,7 @@ def _mime_type(
     ),
 ) -> str | None:
   """Read a content or resource MIME type with MCP 2.x or 1.x."""
-  return value.mime_type if hasattr(value, "mime_type") else value.mimeType
+  return getattr(value, "mime_type", getattr(value, "mimeType", None))
 
 
 def _mcp_content_to_part(
@@ -126,9 +126,7 @@ def create_mcp_tool(
   async def call_tool(**kwargs: Any) -> content_api.ProcessorPart:
     result = await session.call_tool(tool.name, kwargs)
     # MCP 2.x exposes protocol fields as snake_case Python attributes.
-    is_error = (
-        result.is_error if hasattr(result, "is_error") else result.isError
-    )
+    is_error = getattr(result, "is_error", getattr(result, "isError", False))
     if is_error:
       raise McpToolError(tool.name, result.content)
     return content_api.ProcessorPart.from_function_response(
