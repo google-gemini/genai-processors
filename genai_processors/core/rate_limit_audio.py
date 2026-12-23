@@ -45,6 +45,8 @@ def split_audio(
     max_duration_sec: float = MAX_AUDIO_PART_SEC,
 ) -> Iterable[bytes]:
   """Splits 16-bit PCM on sample boundaries within max_duration_sec."""
+  if len(audio_data) % 2:
+    raise ValueError('16-bit PCM data must contain a whole number of samples.')
   # Round down before converting to bytes: 50 ms at 22050 Hz is 1102.5 samples.
   samples_per_chunk = int(max_duration_sec * sample_rate)
   if samples_per_chunk < 1:

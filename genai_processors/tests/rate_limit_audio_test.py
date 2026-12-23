@@ -29,6 +29,11 @@ class SplitAudioTest(parameterized.TestCase):
     with self.assertRaises(ValueError):
       list(rate_limit_audio.split_audio(b'\x00\x00', 16000, 0.5 / 16000))
 
+  def test_incomplete_sample_rejected_before_yielding(self):
+    chunks = iter(rate_limit_audio.split_audio(b'\x00' * 2205, 22050))
+    with self.assertRaisesRegex(ValueError, '16-bit PCM'):
+      next(chunks)
+
 
 class RateLimitStreamingAudioWithMocks(rate_limit_audio.RateLimitAudio):
 
