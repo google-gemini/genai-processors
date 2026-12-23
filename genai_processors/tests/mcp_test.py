@@ -38,6 +38,17 @@ class McpToolsTest(parameterized.TestCase, unittest.IsolatedAsyncioTestCase):
     self.assertIsNotNone(result.function_response)
     self.assertEqual(result.function_response.response['result'], 'Result')
 
+  async def test_missing_error_flag_defaults_to_success(self):
+    self.mock_session.call_tool.return_value = mock.Mock(
+        spec=['content'],
+        content=[mcp_types.TextContent(type='text', text='OK')],
+    )
+    tool = mcp_types.Tool(name='test_tool', inputSchema=_EMPTY_SCHEMA)
+
+    result = await mcp.create_mcp_tool(self.mock_session, tool)()
+
+    self.assertEqual(result.function_response.response['result'], 'OK')
+
   async def test_create_mcp_tool_error_handling(self):
     """Test that McpToolError is raised when isError=True."""
     self.mock_session.call_tool.return_value = mcp_types.CallToolResult(
@@ -92,6 +103,17 @@ class McpToolsTest(parameterized.TestCase, unittest.IsolatedAsyncioTestCase):
           ),
           content_api.ProcessorPart(
               value='Hello from resource', mimetype='text/plain'
+          ),
+      ),
+      (
+          mcp_types.EmbeddedResource(
+              type='resource',
+              resource=mcp_types.TextResourceContents(
+                  uri='file:///note', text='No MIME type'
+              ),
+          ),
+          content_api.ProcessorPart(
+              value='No MIME type', mimetype='text/plain'
           ),
       ),
       (

@@ -61,6 +61,18 @@ class McpToolError(Exception):
     super().__init__(message)
 
 
+def _mime_type(
+    value: (
+        mcp_types.ImageContent
+        | mcp_types.AudioContent
+        | mcp_types.TextResourceContents
+        | mcp_types.BlobResourceContents
+    ),
+) -> str | None:
+  """Read a content or resource MIME type with MCP 2.x or 1.x."""
+  return getattr(value, "mime_type", getattr(value, "mimeType", None))
+
+
 def _mcp_content_to_part(
     block: mcp_types.ContentBlock,
 ) -> content_api.ProcessorPart:
@@ -74,21 +86,18 @@ def _mcp_content_to_part(
   """
   if isinstance(block, mcp_types.TextContent):
     return content_api.ProcessorPart(block.text)
-  elif isinstance(block, mcp_types.ImageContent):
+  elif isinstance(block, (mcp_types.ImageContent, mcp_types.AudioContent)):
     data = base64.b64decode(block.data)
-    return content_api.ProcessorPart(data, mimetype=block.mimeType)
-  elif isinstance(block, mcp_types.AudioContent):
-    data = base64.b64decode(block.data)
-    return content_api.ProcessorPart(data, mimetype=block.mimeType)
+    return content_api.ProcessorPart(data, mimetype=_mime_type(block))
   elif isinstance(block, mcp_types.EmbeddedResource):
     resource = block.resource
     if isinstance(resource, mcp_types.TextResourceContents):
       return content_api.ProcessorPart(
-          resource.text, mimetype=resource.mimeType or "text/plain"
+          resource.text, mimetype=_mime_type(resource) or "text/plain"
       )
     else:
       data = base64.b64decode(resource.blob)
-      return content_api.ProcessorPart(data, mimetype=resource.mimeType)
+      return content_api.ProcessorPart(data, mimetype=_mime_type(resource))
   elif isinstance(block, mcp_types.ResourceLink):
     return content_api.ProcessorPart(str(block.uri))
   else:
@@ -116,7 +125,9 @@ def create_mcp_tool(
 
   async def call_tool(**kwargs: Any) -> content_api.ProcessorPart:
     result = await session.call_tool(tool.name, kwargs)
-    if result.isError:
+    # MCP 2.x exposes protocol fields as snake_case Python attributes.
+    is_error = getattr(result, "is_error", getattr(result, "isError", False))
+    if is_error:
       raise McpToolError(tool.name, result.content)
     return content_api.ProcessorPart.from_function_response(
         name=tool.name,
