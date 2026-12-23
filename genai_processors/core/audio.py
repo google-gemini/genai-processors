@@ -57,35 +57,29 @@ class AudioToWav(processor.Processor):
   concatenate them into a single part to make sure they are handled correctly.
   """
 
-  def __init__(self):
-    self._buffer: list[bytes] = []
-    self._mimetype: str | None = None
-
-  async def _flush(
-      self,
-  ) -> AsyncIterable[content_api.ProcessorPartTypes]:
-    if self._buffer:
-      sample_rate = _DEFAULT_SAMPLE_RATE
-      if self._mimetype:
-        match = re.search(r'rate=(\d+)', self._mimetype)
-        if match:
-          sample_rate = int(match.group(1))
-
-      part = content_api.ProcessorPart(
-          # Non Live Gemini API models do not support audio/l16 or audio/pcm
-          # mime types. So we have to convert it to audio.wav.
-          _l16_to_wav(b''.join(self._buffer), sample_rate),
-          mimetype='audio/wav',
-      )
-      self._buffer = []
-      self._mimetype = None
-      yield part
-
   async def call(
       self,
       content: processor.ProcessorStream,
   ) -> AsyncIterable[content_api.ProcessorPartTypes]:
-    """Concatenates consecutive audio parts."""
+    """Concatenates consecutive audio parts within one input stream."""
+    buffer: list[bytes] = []
+    mimetype = ''
+
+    def flush() -> content_api.ProcessorPart:
+      sample_rate = _DEFAULT_SAMPLE_RATE
+      match = re.search(r'rate=(\d+)', mimetype)
+      if match:
+        sample_rate = int(match.group(1))
+
+      part = content_api.ProcessorPart(
+          # Non Live Gemini API models do not support audio/l16 or audio/pcm
+          # mime types. So we have to convert it to audio.wav.
+          _l16_to_wav(b''.join(buffer), sample_rate),
+          mimetype='audio/wav',
+      )
+      buffer.clear()
+      return part
+
     async for part in content:
       if content_api.is_audio(part.mimetype):
         if not (
@@ -97,16 +91,15 @@ class AudioToWav(processor.Processor):
               f' mimetype: {part.mimetype}'
           )
 
-        if self._buffer and part.mimetype != self._mimetype:
-          async for flushed_part in self._flush():
-            yield flushed_part
+        if buffer and part.mimetype != mimetype:
+          yield flush()
 
-        self._buffer.append(part.bytes)  # pyrefly: ignore[bad-argument-type]
-        self._mimetype = part.mimetype
+        buffer.append(part.bytes)  # pyrefly: ignore[bad-argument-type]
+        mimetype = part.mimetype
       else:
-        async for flushed_part in self._flush():
-          yield flushed_part
+        if buffer:
+          yield flush()
         yield part
 
-    async for flushed_part in self._flush():
-      yield flushed_part
+    if buffer:
+      yield flush()
