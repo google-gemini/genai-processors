@@ -431,20 +431,16 @@ def _clean_html(raw_html: str) -> bs4.BeautifulSoup:
   Args:
     raw_html: raw html document - can include a long prefix, e.g. containing the
       response header of some service: all the content is stripped until the
-      first occurrence of `<html`.
+      first HTML start tag, regardless of case.
 
   Returns:
-    a tuple where the first element is the html content, and the second one is
-    the page content stripped from all html tags and reformatted.
+    The parsed document with denied tags and unwanted attributes removed.
   """
-  # Should catch <html> with and without attribute, e.g. <html locale='..'>.
-  # The document could be prefixed with some non-html header.
-  html_tag_index = raw_html.find('<html')
-  if html_tag_index >= 0:
-    html_no_header = raw_html[html_tag_index:]
-  else:
-    html_no_header = raw_html
-  soup = bs4.BeautifulSoup(html_no_header, 'html.parser')
+  # Match the root tag with or without attributes, but not e.g. <html-card>.
+  root = re.search(r'<html(?=[\t\n\f\r />])', raw_html, re.IGNORECASE)
+  if root:
+    raw_html = raw_html[root.start() :]
+  soup = bs4.BeautifulSoup(raw_html, 'html.parser')
   for entry in soup(_TAG_DENYLIST):
     entry.decompose()
   for tag in soup.descendants:
