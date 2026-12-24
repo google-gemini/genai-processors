@@ -673,6 +673,27 @@ class HtmlCleanerTest(parameterized.TestCase, unittest.IsolatedAsyncioTestCase):
       </body>
       </html>""")
 
+  @parameterized.parameters('html', 'plain')
+  async def test_strip_header_before_mixed_case_root(self, mode):
+    cleaner = text.HtmlCleaner(cleaning_mode=mode)
+    document = '<HtMl lang="en"><body>Article</body></HtMl>'
+    header = 'HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n'
+    self.assertEqual(
+        await cleaner(
+            content_api.ProcessorPart(header + document, mimetype='text/html')
+        ).gather(),
+        await cleaner(
+            content_api.ProcessorPart(document, mimetype='text/html')
+        ).gather(),
+    )
+
+  async def test_preserve_fragment_before_custom_element(self):
+    part = content_api.ProcessorPart(
+        '<p>Intro</p><html-card>Card</html-card>', mimetype='text/html'
+    )
+    result = await text.HtmlCleaner()(part).gather()
+    self.assertEqual(result[0].text, 'IntroCard')
+
   @parameterized.named_parameters(
       dict(
           testcase_name='html',
