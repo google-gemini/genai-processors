@@ -394,7 +394,7 @@ class UrlExtractor(MatchProcessor):
     super().__init__(
         pattern=re.compile(
             '('
-            + '|'.join(urls.keys())
+            + '|'.join(re.escape(prefix) for prefix in urls)
             + r')([^\s<>"\'\u200B]*[^\s<>"\'\u200B\.\,])?',
             re.IGNORECASE,
         ),

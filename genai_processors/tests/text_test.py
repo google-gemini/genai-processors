@@ -510,6 +510,26 @@ class UrlExtractorTest(
         ],
     )
 
+  @parameterized.parameters(
+      'https://example.org/search?q=',
+      'https://example.org/c++/',
+      'https://example.org/items[0]/',
+  )
+  def test_literal_url_prefix(self, prefix):
+    extractor = text.UrlExtractor({prefix: GithubUrl})
+    url = prefix + 'topic'
+    output = processor.apply_sync(extractor, [url])
+    self.assertSequenceEqual(
+        output,
+        [content_api.ProcessorPart.from_dataclass(dataclass=GithubUrl(url))],
+    )
+
+  def test_dot_in_prefix_does_not_match_another_character(self):
+    extractor = text.UrlExtractor({'https://example.org/': GithubUrl})
+    other = 'https://exampleXorg/topic'
+    output = processor.apply_sync(extractor, [other])
+    self.assertSequenceEqual(output, [content_api.ProcessorPart(other)])
+
   def test_mismatching_schemes(self):
     with self.assertRaises(ValueError):
       text.UrlExtractor(
