@@ -219,6 +219,19 @@ class HistoryCompressionTest(absltest.TestCase):
     self.assertEqual(history[0].text, 'b')
     self.assertEqual(history[1].text, 'c')
 
+  def test_drop_old_parts_keeps_parts_without_capture_times(self):
+    policy = window.drop_old_parts(age_sec=10)
+    old_time = time.perf_counter() - 60
+    history = collections.deque([
+        ProcessorPart('unknown'),
+        ProcessorPart('old', metadata={'capture_time': old_time}),
+        ProcessorPart('unset', metadata={'capture_time': None}),
+    ])
+
+    asyncio.run(policy(history))
+
+    self.assertEqual([part.text for part in history], ['unknown', 'unset'])
+
   def test_keep_last_n_turns(self):
     policy = window.keep_last_n_turns(turns_to_keep=2)
     history = collections.deque()

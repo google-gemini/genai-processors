@@ -192,10 +192,13 @@ def drop_old_parts(
   async def policy(history: collections.deque[ProcessorPart]):
     time_cut_point = time.perf_counter() - age_sec
     # Stashed parts can arrive after parts with a later capture time.
-    for _ in range(len(history)):
-      part = history.popleft()
-      if part.metadata['capture_time'] >= time_cut_point:
-        history.append(part)
+    kept = []
+    for part in history:
+      capture_time = part.get_metadata('capture_time')
+      if capture_time is None or capture_time >= time_cut_point:
+        kept.append(part)
+    history.clear()
+    history.extend(kept)
 
   return policy
 
