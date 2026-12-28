@@ -115,7 +115,12 @@ class RateLimitAudio(processor.Processor):
                 part.part.inline_data.data, self._sample_rate  # pyrefly: ignore[bad-argument-type]
             ):
               audio_queue.put_nowait(
-                  ProcessorPart(sub_part, mimetype=part.mimetype)
+                  ProcessorPart(
+                      sub_part,
+                      mimetype=part.mimetype,
+                      role=part.role,
+                      substream_name=part.substream_name,
+                  )
               )
           else:
             audio_queue.put_nowait(part)
