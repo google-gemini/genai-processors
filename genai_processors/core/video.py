@@ -17,7 +17,7 @@
 import asyncio
 import enum
 import functools
-import tempfile
+import io
 from typing import AsyncIterable
 
 import av
@@ -171,11 +171,10 @@ class VideoExtract(processor.PartProcessor):
       part_bytes = part.bytes
       if part_bytes is None:
         raise ValueError(f'Video part has no bytes: {part}')
-      with tempfile.NamedTemporaryFile('wb', suffix='.mp4') as temp_file:
-        temp_file.write(part_bytes)
-        temp_file.flush()
-
-        with av.open(temp_file.name) as container:
+      # PyAV can read the existing bytes directly. Reopening a named
+      # temporary file while its handle is live fails on Windows.
+      with io.BytesIO(part_bytes) as source:
+        with av.open(source) as container:
           # Audio processing
           audio_data = b''
           if (
