@@ -3,6 +3,7 @@ import collections
 from collections.abc import AsyncIterable
 import time
 import unittest
+from unittest import mock
 
 from absl.testing import absltest
 from genai_processors import content_api
@@ -67,16 +68,40 @@ class RealTimePromptTest(unittest.IsolatedAsyncioTestCase):
     # -> part while outputting should always be put at the end.
     self.assertEqual(prompt_text, '0123401234while_outputting')
 
-  async def test_cut_history(self):
+  async def test_stale_stashed_part_is_not_replayed_after_newer_parts(self):
+    prompt = window.RollingPrompt(duration_prompt_sec=60)
+    first = prompt.pending()
+    prompt.stash_part(
+        ProcessorPart(
+            'old', metadata={'capture_time': time.perf_counter() - 120}
+        )
+    )
+    prompt.add_part(ProcessorPart('a'))
+    prompt.apply_stash()
+    prompt.add_part(ProcessorPart('b'))
+    await prompt.finalize_pending()
+    second = prompt.pending()
+    await prompt.finalize_pending()
+
+    self.assertEqual(
+        content_api.as_text(await streams.gather_stream(first)), 'aoldb'
+    )
+    self.assertEqual(
+        content_api.as_text(await streams.gather_stream(second)), 'ab'
+    )
+
+  @mock.patch.object(window, 'time')
+  async def test_cut_history(self, clock):
+    clock.perf_counter.return_value = 0.0
     rolling_prompt = window.RollingPrompt(duration_prompt_sec=0.1)
     prompt_content = rolling_prompt.pending()
     part_count = 2
     part_list = [ProcessorPart(str(i)) for i in range(part_count)]
-    img_list = [ProcessorPart(create_image(3, 3))] * part_count
+    img_list = [ProcessorPart(create_image(3, 3)) for _ in range(part_count)]
     for idx, part in enumerate(part_list):
       rolling_prompt.add_part(part)
       rolling_prompt.add_part(img_list[idx])
-      await asyncio.sleep(0.01)
+      clock.perf_counter.return_value += 0.01
     await rolling_prompt.finalize_pending()
     prompt_text = [
         content_api.as_text(c) if content_api.is_text(c.mimetype) else 'img'
@@ -84,7 +109,7 @@ class RealTimePromptTest(unittest.IsolatedAsyncioTestCase):
     ]
     # First prompt gets the full history.
     self.assertSequenceEqual(prompt_text, ['0', 'img', '1', 'img'])
-    await asyncio.sleep(0.08)
+    clock.perf_counter.return_value = 0.105
     await rolling_prompt.finalize_pending()
     prompt_content = rolling_prompt.pending()
     for part in part_list:
@@ -193,6 +218,19 @@ class HistoryCompressionTest(absltest.TestCase):
     self.assertLen(history, 2)
     self.assertEqual(history[0].text, 'b')
     self.assertEqual(history[1].text, 'c')
+
+  def test_drop_old_parts_keeps_parts_without_capture_times(self):
+    policy = window.drop_old_parts(age_sec=10)
+    old_time = time.perf_counter() - 60
+    history = collections.deque([
+        ProcessorPart('unknown'),
+        ProcessorPart('old', metadata={'capture_time': old_time}),
+        ProcessorPart('unset', metadata={'capture_time': None}),
+    ])
+
+    asyncio.run(policy(history))
+
+    self.assertEqual([part.text for part in history], ['unknown', 'unset'])
 
   def test_keep_last_n_turns(self):
     policy = window.keep_last_n_turns(turns_to_keep=2)
