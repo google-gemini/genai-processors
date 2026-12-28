@@ -90,6 +90,33 @@ class TestRateLimitStreamingAudio(
     parameterized.TestCase, unittest.IsolatedAsyncioTestCase
 ):
 
+  async def test_split_audio_keeps_role_and_substream(self):
+    audio = np.arange(4800, dtype=np.int16).tobytes()
+    part = content_api.ProcessorPart(
+        audio,
+        mimetype='audio/l16; rate=24000',
+        role='model',
+        substream_name='translation',
+        metadata={'capture_time': 42.0, 'language': 'fr', 'turn_complete': True},
+    )
+    limiter = RateLimitStreamingAudioWithMocks(sample_rate=24000)
+    outputs = await limiter.call_with_timing([(part, 0.0)])
+
+    self.assertGreater(len(outputs), 1)
+    self.assertEqual(b''.join(p.bytes for p, _ in outputs), audio)
+    for chunk, _ in outputs:
+      self.assertEqual(chunk.role, 'model')
+      self.assertEqual(chunk.substream_name, 'translation')
+      self.assertEqual(chunk.mimetype, part.mimetype)
+      self.assertEqual(chunk.metadata['capture_time'], 42.0)
+      self.assertEqual(chunk.metadata['language'], 'fr')
+      self.assertEqual(
+          content_api.is_end_of_turn(chunk), chunk is outputs[-1][0]
+      )
+    outputs[0][0].metadata['language'] = 'es'
+    self.assertEqual(part.metadata['language'], 'fr')
+    self.assertEqual(outputs[-1][0].metadata['language'], 'fr')
+
   def _assert_offsets(
       self, num_samples, out_times, *, log_start_index=0, expected_buffer=0.05
   ):

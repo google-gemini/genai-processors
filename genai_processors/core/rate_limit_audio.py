@@ -106,16 +106,27 @@ class RateLimitAudio(processor.Processor):
         if content_api.is_audio(part.mimetype):
           # Split the audio into small parts so that when we interrupt between
           # them, we don't have to wait too long before interrupting.
+          audio = part.bytes
           if (
-              part.part.inline_data is not None
-              and _audio_duration(part.bytes, self._sample_rate)  # pyrefly: ignore[bad-argument-type]
+              audio is not None
+              and _audio_duration(audio, self._sample_rate)
               > 2 * MAX_AUDIO_PART_SEC
           ):
-            for sub_part in split_audio(
-                part.part.inline_data.data, self._sample_rate  # pyrefly: ignore[bad-argument-type]
-            ):
+            offset = 0
+            for sub_part in split_audio(audio, self._sample_rate):
+              offset += len(sub_part)
+              metadata = part.metadata.copy()
+              if offset < len(audio):
+                # End the turn once, after the last chunk.
+                metadata.pop('turn_complete', None)
               audio_queue.put_nowait(
-                  ProcessorPart(sub_part, mimetype=part.mimetype)
+                  ProcessorPart(
+                      sub_part,
+                      mimetype=part.mimetype,
+                      role=part.role,
+                      substream_name=part.substream_name,
+                      metadata=metadata,
+                  )
               )
           else:
             audio_queue.put_nowait(part)
